@@ -131,7 +131,25 @@ class HealthDataWriter(
      * 'recordingMethod', and for MINDFULNESS the optional 'mindfulnessSessionType' and 'title'
      * @param result Flutter result callback returning boolean success status
      */
-    fun writeData(call: MethodCall, result: Result) {
+    fun writeData(call: MethodCall, result: Result) = writeData(call, result, returnRecordId = false)
+
+    /**
+     * Same as [writeData], but the result is the id Health Connect assigned to the inserted record
+     * (its `Metadata.id`) instead of a success flag — `null` when nothing was written. The id is
+     * what the reader reports as `uuid`, so it can be handed straight back to `getHealthDataByUUID`
+     * or `deleteByUUID`.
+     *
+     * @param call Method call containing 'dataTypeKey', 'startTime', 'endTime', 'value',
+     * 'recordingMethod'
+     * @param result Flutter result callback returning the inserted record id, or null
+     */
+    fun writeDataAndReturnUUID(call: MethodCall, result: Result) =
+            writeData(call, result, returnRecordId = true)
+
+    private fun writeData(call: MethodCall, result: Result, returnRecordId: Boolean) {
+        /** Reports a write that never reached Health Connect. */
+        fun reportFailure() = result.success(if (returnRecordId) null else false)
+
         val type = call.argument<String>("dataTypeKey")!!
         val startTime = call.argument<Long>("startTime")!!
         val endTime = call.argument<Long>("endTime")!!
@@ -153,7 +171,7 @@ class HealthDataWriter(
                         !HealthFeatures.isMindfulnessSessionAvailable(healthConnectClient)
         ) {
             Log.w("FLUTTER_HEALTH::ERROR", HealthFeatures.MINDFULNESS_UNSUPPORTED_MESSAGE)
-            result.success(false)
+            reportFailure()
             return
         }
 
@@ -176,17 +194,19 @@ class HealthDataWriter(
                 )
 
         if (record == null) {
-            result.success(false)
+            reportFailure()
             return
         }
 
         scope.launch {
             try {
-                healthConnectClient.insertRecords(listOf(record))
-                result.success(true)
+                val response = healthConnectClient.insertRecords(listOf(record))
+                result.success(
+                        if (returnRecordId) response.recordIdsList.firstOrNull() else true
+                )
             } catch (e: Exception) {
                 Log.e("FLUTTER_HEALTH::ERROR", "Error writing $type: ${e.message}")
-                result.success(false)
+                reportFailure()
             }
         }
     }

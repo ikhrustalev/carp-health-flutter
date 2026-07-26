@@ -96,6 +96,75 @@ void main() {
     });
   });
 
+  group('writeHealthDataAndReturnUUID', () {
+    test('returns the identifier the platform assigned to the record', () async {
+      ctx.channel.when('writeDataAndReturnUUID', 'written-record-uuid');
+
+      final uuid = await ctx.health.writeHealthDataAndReturnUUID(
+        value: 80,
+        type: HealthDataType.HEART_RATE,
+        startTime: HealthFixtures.start,
+        endTime: HealthFixtures.end,
+      );
+
+      expect(uuid, 'written-record-uuid');
+    });
+
+    test('returns null when nothing was written', () async {
+      ctx.channel.when('writeDataAndReturnUUID', null);
+
+      final uuid = await ctx.health.writeHealthDataAndReturnUUID(
+        value: 80,
+        type: HealthDataType.HEART_RATE,
+        startTime: HealthFixtures.start,
+        endTime: HealthFixtures.end,
+      );
+
+      expect(uuid, isNull);
+    });
+
+    test('sends the same payload as writeHealthData', () async {
+      ctx.channel.when('writeData', true);
+      ctx.channel.when('writeDataAndReturnUUID', 'written-record-uuid');
+
+      await ctx.health.writeHealthData(
+        value: 99,
+        type: HealthDataType.SLEEP_IN_BED,
+        startTime: HealthFixtures.start,
+        endTime: HealthFixtures.end,
+        clientRecordId: 'client-record-id',
+        clientRecordVersion: 1,
+        recordingMethod: RecordingMethod.manual,
+      );
+      await ctx.health.writeHealthDataAndReturnUUID(
+        value: 99,
+        type: HealthDataType.SLEEP_IN_BED,
+        startTime: HealthFixtures.start,
+        endTime: HealthFixtures.end,
+        clientRecordId: 'client-record-id',
+        clientRecordVersion: 1,
+        recordingMethod: RecordingMethod.manual,
+      );
+
+      expect(
+        ctx.channel.lastCallFor('writeDataAndReturnUUID')!.arguments,
+        ctx.channel.lastCallFor('writeData')!.arguments,
+      );
+    });
+
+    test('applies the same validation as writeHealthData', () {
+      expect(
+        () => ctx.health.writeHealthDataAndReturnUUID(
+          value: 1,
+          type: HealthDataType.WORKOUT,
+          startTime: HealthFixtures.start,
+          endTime: HealthFixtures.end,
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
   group('writeActivityIntensity', () {
     test(
       'throws on non-Android platforms',

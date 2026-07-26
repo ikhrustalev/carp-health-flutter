@@ -172,11 +172,65 @@ class HealthDataWriter {
         }
     }
 
+    /// What a completed write reports back to Flutter.
+    enum WriteOutcome {
+        /// `true` on success, `false` otherwise — the `writeData` contract.
+        case success
+        /// The saved sample's `UUID` string on success, `nil` otherwise — the
+        /// `writeDataAndReturnUUID` contract.
+        case uuid
+    }
+
+    /// Saves `sample` and reports the write back in the requested shape.
+    private func save(
+        _ sample: HKObject, describedAs description: String, outcome: WriteOutcome,
+        result: @escaping FlutterResult
+    ) {
+        healthStore.save(
+            sample,
+            withCompletion: { success, error in
+                if let err = error {
+                    print("Error Saving \(description): \(err.localizedDescription)")
+                }
+                DispatchQueue.main.async {
+                    switch outcome {
+                    case .success:
+                        result(success)
+                    case .uuid:
+                        result(success ? sample.uuid.uuidString : nil)
+                    }
+                }
+            }
+        )
+    }
+
     /// Writes general health data
     /// - Parameters:
     ///   - call: Flutter method call
     ///   - result: Flutter result callback
     func writeData(call: FlutterMethodCall, result: @escaping FlutterResult) throws {
+        try writeData(call: call, outcome: .success, result: result)
+    }
+
+    /// Writes general health data and returns the saved sample's UUID
+    /// - Parameters:
+    ///   - call: Flutter method call
+    ///   - result: Flutter result callback
+    func writeDataAndReturnUUID(call: FlutterMethodCall, result: @escaping FlutterResult) throws {
+        try writeData(call: call, outcome: .uuid, result: result)
+    }
+
+    private func writeData(
+        call: FlutterMethodCall, outcome: WriteOutcome, result: @escaping FlutterResult
+    ) throws {
+        /// Reports a write that never reached HealthKit.
+        func reportFailure() {
+            switch outcome {
+            case .success: result(false)
+            case .uuid: result(nil)
+            }
+        }
+
         guard let arguments = call.arguments as? NSDictionary,
               let value = (arguments["value"] as? Double),
               let type = (arguments["dataTypeKey"] as? String),
@@ -190,7 +244,7 @@ class HealthDataWriter {
 
         // Handle mindfulness sessions specifically
         if type == HealthConstants.MINDFULNESS {
-            try writeMindfulness(call: call, result: result)
+            try writeMindfulness(call: call, outcome: outcome, result: result)
             return
         }
 
@@ -204,7 +258,7 @@ class HealthDataWriter {
 
         guard let sampleType = dataTypesDict[type] else {
             print("Warning: Health data type '\(type)' not available on this iOS version.")
-            result(false)
+            reportFailure()
             return
         }
 
@@ -219,7 +273,7 @@ class HealthDataWriter {
         } else if let quantityType = sampleType as? HKQuantityType {
             guard let hkUnit = unitDict[unit] else {
                 print("Warning: Health data unit '\(unit)' not available on this iOS version.")
-                result(false)
+                reportFailure()
                 return
             }
 
@@ -230,21 +284,11 @@ class HealthDataWriter {
             )
         } else {
             print("Warning: Unsupported HealthKit sample type for '\(type)'.")
-            result(false)
+            reportFailure()
             return
         }
 
-        healthStore.save(
-            sample,
-            withCompletion: { success, error in
-                if let err = error {
-                    print("Error Saving \(type) Sample: \(err.localizedDescription)")
-                }
-                DispatchQueue.main.async {
-                    result(success)
-                }
-            }
-        )
+        save(sample, describedAs: "\(type) Sample", outcome: outcome, result: result)
     }
 
     /// Starts a new workout route builder session.
@@ -789,7 +833,10 @@ class HealthDataWriter {
     /// - Parameters:
     ///   - call: Flutter method call
     ///   - result: Flutter result callback
-    func writeMindfulness(call: FlutterMethodCall, result: @escaping FlutterResult) throws {
+    func writeMindfulness(
+        call: FlutterMethodCall, outcome: WriteOutcome = .success,
+        result: @escaping FlutterResult
+    ) throws {
         guard let arguments = call.arguments as? NSDictionary,
               let startTime = (arguments["startTime"] as? NSNumber),
               let endTime = (arguments["endTime"] as? NSNumber),
@@ -819,17 +866,7 @@ class HealthDataWriter {
             metadata: metadata
         )
 
-        healthStore.save(
-            sample,
-            withCompletion: { success, error in
-                if let err = error {
-                    print("Error Saving Mindfulness Session: \(err.localizedDescription)")
-                }
-                DispatchQueue.main.async {
-                    result(success)
-                }
-            }
-        )
+        save(sample, describedAs: "Mindfulness Session", outcome: outcome, result: result)
     }
 
     /// Writes workout data

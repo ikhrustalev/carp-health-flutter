@@ -1,5 +1,6 @@
 ## 13.4.0
 
+* Add `writeHealthDataAndReturnUUID()` — writes like `writeHealthData()` but returns the identifier the health store assigned to the record (the `HKObject` `UUID` on iOS, the record id on Android), so it can later be passed to `getHealthDataByUUID()` / `deleteByUUID()`. `writeHealthData()` is unchanged and still returns a `bool`
 * Android: Add support for `MindfulnessSessionRecord` (READ/WRITE/Aggregate) via the existing `MINDFULNESS` data type
 * Android: `writeHealthData` accepts optional `mindfulnessSessionType` (new `MindfulnessSessionType` enum) and `title` for `MINDFULNESS`; both are Android-only and ignored on iOS
 * Android: New `isMindfulnessSessionAvailable()` — the record is gated by the Health Connect version installed on the device

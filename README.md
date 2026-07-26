@@ -8,7 +8,7 @@ The plugin supports:
 
 - handling permissions to access health data using the `hasPermissions`, `requestAuthorization`, `revokePermissions` methods.
 - reading health data using the `getHealthDataFromTypes` method.
-- writing health data using the `writeHealthData` method.
+- writing health data using the `writeHealthData` method, or `writeHealthDataAndReturnUUID` when the identifier of the written record is needed.
 - writing workouts using the `writeWorkout` method.
 - writing workout routes on iOS and Android using the `startWorkoutRoute` / `insertWorkoutRouteData` / `finishWorkoutRoute` methods.
 - writing meals on iOS (Apple Health) & Android using the `writeMeal` method.
@@ -311,6 +311,34 @@ HealthDataPoint? healthPoint = await health.getHealthDataByUUID(
 I/FLUTTER_HEALTH( 9161): Success: {uuid=random-uuid-string, value=12, date_from=1742259061009, date_to=1742259092888, source_id=, source_name=com.google.android.apps.fitness, recording_method=0}
 ```
 > Assuming that the `uuid` and `type` are coming from your database.
+
+### Writing health data and keeping a reference to it
+
+`writeHealthData` reports only whether the write succeeded. If the record has to be
+re-read or deleted later, use `writeHealthDataAndReturnUUID` instead: it takes the
+same parameters and returns the identifier the health store assigned to the record —
+the `UUID` of the `HKObject` on iOS and the record id on Android — or `null` if
+nothing was written.
+
+```dart
+String? uuid = await health.writeHealthDataAndReturnUUID(
+  value: 10,
+  type: HealthDataType.STEPS,
+  startTime: earlier,
+  endTime: now,
+);
+
+// ... store the uuid, and later:
+if (uuid != null) {
+  await health.deleteByUUID(type: HealthDataType.STEPS, uuid: uuid);
+}
+```
+
+This is the same identifier `HealthDataPoint.uuid` carries when the record is read
+back, so it can be passed straight to `getHealthDataByUUID` and `deleteByUUID`. On
+Android, an app that assigns its own `clientRecordId` at write time can use that
+(and `deleteByClientRecordId`) instead; on iOS the store-assigned UUID is the only
+stable handle a writer has.
 
 ### Filtering by recording method
 

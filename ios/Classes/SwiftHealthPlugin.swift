@@ -88,6 +88,15 @@ public class SwiftHealthPlugin: NSObject, FlutterPlugin {
                                     details: nil))
             }
 
+        case "writeDataAndReturnUUID":
+            do {
+                try healthDataWriter.writeDataAndReturnUUID(call: call, result: result)
+            } catch {
+                result(FlutterError(code: "WRITE_ERROR",
+                                    message: "Error writing data: \(error.localizedDescription)",
+                                    details: nil))
+            }
+
         case "writeAudiogram":
             do {
                 try healthDataWriter.writeAudiogram(call: call, result: result)

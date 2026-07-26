@@ -562,7 +562,87 @@ class Health {
   ///
   /// Values for Sleep and Headache are ignored and will be automatically assigned
   /// the default value.
+  ///
+  /// Use [writeHealthDataAndReturnUUID] instead if you need the identifier the
+  /// health store assigned to the record you just wrote.
   Future<bool> writeHealthData({
+    required double value,
+    HealthDataUnit? unit,
+    required HealthDataType type,
+    required DateTime startTime,
+    String? clientRecordId,
+    double? clientRecordVersion,
+    DateTime? endTime,
+    RecordingMethod recordingMethod = RecordingMethod.automatic,
+    MindfulnessSessionType? mindfulnessSessionType,
+    String? title,
+  }) async {
+    final bool? success = await _writeData<bool>(
+      method: 'writeData',
+      value: value,
+      unit: unit,
+      type: type,
+      startTime: startTime,
+      clientRecordId: clientRecordId,
+      clientRecordVersion: clientRecordVersion,
+      endTime: endTime,
+      recordingMethod: recordingMethod,
+      mindfulnessSessionType: mindfulnessSessionType,
+      title: title,
+    );
+    return success ?? false;
+  }
+
+  /// Write health data and return the identifier the health store assigned to
+  /// the newly written record — the `UUID` of the `HKObject` on iOS, and the
+  /// record id (`Metadata.id`) on Android.
+  ///
+  /// Returns `null` if nothing was written.
+  ///
+  /// This is the same identifier [HealthDataPoint.uuid] carries when the record
+  /// is read back, and the one [getHealthDataByUUID] and [deleteByUUID] accept.
+  /// Capturing it at write time lets an app keep a reference to exactly the
+  /// record it created — to delete or re-read it later — without first having
+  /// to query the store and guess which of the returned records is its own.
+  ///
+  /// On Android an app that controls the record's `clientRecordId` can use that
+  /// instead (see [deleteByClientRecordId]); on iOS the store-assigned UUID is
+  /// the only stable handle, and until now it was not observable at write time.
+  ///
+  /// Takes the same parameters as [writeHealthData] and behaves identically in
+  /// every other respect, including the argument validation and the exceptions
+  /// it throws.
+  Future<String?> writeHealthDataAndReturnUUID({
+    required double value,
+    HealthDataUnit? unit,
+    required HealthDataType type,
+    required DateTime startTime,
+    String? clientRecordId,
+    double? clientRecordVersion,
+    DateTime? endTime,
+    RecordingMethod recordingMethod = RecordingMethod.automatic,
+    MindfulnessSessionType? mindfulnessSessionType,
+    String? title,
+  }) => _writeData<String>(
+    method: 'writeDataAndReturnUUID',
+    value: value,
+    unit: unit,
+    type: type,
+    startTime: startTime,
+    clientRecordId: clientRecordId,
+    clientRecordVersion: clientRecordVersion,
+    endTime: endTime,
+    recordingMethod: recordingMethod,
+    mindfulnessSessionType: mindfulnessSessionType,
+    title: title,
+  );
+
+  /// Validates a write, builds its arguments, and invokes [method] on the
+  /// platform channel. Shared by [writeHealthData] and
+  /// [writeHealthDataAndReturnUUID], which differ only in what the platform
+  /// reports back: a success flag, or the written record's identifier.
+  Future<T?> _writeData<T>({
+    required String method,
     required double value,
     HealthDataUnit? unit,
     required HealthDataType type,
@@ -640,8 +720,7 @@ class Health {
       'mindfulnessSessionType': ?mindfulnessSessionType?.name,
       'title': ?title,
     };
-    bool? success = await _channel.invokeMethod('writeData', args);
-    return success ?? false;
+    return _channel.invokeMethod<T>(method, args);
   }
 
   /// Writes an [ActivityIntensityRecord] to Google Health Connect.
@@ -1286,10 +1365,7 @@ class Health {
   /// Fetch the next page of changes for a previously created token.
   ///
   /// Android only. Returns null on iOS or if an error occurs.
-  Future<HealthChangesResponse?> getChanges({
-    required String changesToken,
-    bool includeSelf = false,
-  }) async {
+  Future<HealthChangesResponse?> getChanges({required String changesToken, bool includeSelf = false}) async {
     if (Platform.isIOS) return null;
 
     await _checkIfHealthConnectAvailableOnAndroid();
