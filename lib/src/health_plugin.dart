@@ -791,7 +791,14 @@ class Health {
 
   /// Deletes a specific health record by its UUID.
   ///
-  /// Returns true if successful, false otherwise.
+  /// Returns true if the record is not in the store afterwards — including the
+  /// case where it was already absent, which is not treated as a failure.
+  ///
+  /// Requires only WRITE (share) authorization for [type]: on iOS this is
+  /// implemented with `deleteObjects(of:predicate:)`, which deletes only
+  /// objects the calling app saved and never needs read access. An app that
+  /// writes its own records and remembers their UUIDs can therefore replace
+  /// them without ever asking to read the user's health data.
   ///
   /// Parameters:
   ///  * [uuid] - The UUID of the health record to delete.

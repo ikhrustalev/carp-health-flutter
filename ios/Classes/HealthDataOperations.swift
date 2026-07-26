@@ -292,31 +292,28 @@ class HealthDataOperations {
         }
         let predicate = HKQuery.predicateForObjects(with: [uuid])
 
-        let query = HKSampleQuery(
-            sampleType: dataTypeToRemove,
-            predicate: predicate,
-            limit: 1,
-            sortDescriptors: nil
-        ) { [weak self] _, samplesOrNil, error in
-            guard let self else { return }
-
-            guard let samples = samplesOrNil, !samples.isEmpty else {
-                DispatchQueue.main.async {
-                    result(false)
-                }
-                return
+        // `deleteObjects(of:predicate:)` rather than query-then-delete.
+        //
+        // The fetch-first version needed READ authorization for the type: an
+        // app holding only share (write) access got an empty result set back
+        // from `HKSampleQuery` — HealthKit does not error on an unauthorized
+        // read, it simply returns nothing — and so reported "deleted false"
+        // for a sample it had written itself and was perfectly entitled to
+        // remove. This API needs only share authorization and, per Apple, only
+        // ever deletes objects the calling app saved, which is exactly the
+        // guarantee a write-only client wants.
+        healthStore.deleteObjects(of: dataTypeToRemove, predicate: predicate) {
+            success, deletedObjectCount, error in
+            // Nothing matched is not a failure: the record the caller named is
+            // not in the store, which is the state it asked for.
+            let nothingMatched =
+                (error as NSError?)?.code == HKError.Code.errorNoData.rawValue
+            if let error, !nothingMatched {
+                print("Error deleting sample with UUID \(uuid): \(error.localizedDescription)")
             }
-
-            healthStore.delete(samples) { success, error in
-                if let error {
-                    print("Error deleting sample with UUID \(uuid): \(error.localizedDescription)")
-                }
-                DispatchQueue.main.async {
-                    result(success)
-                }
+            DispatchQueue.main.async {
+                result(success || deletedObjectCount > 0 || nothingMatched)
             }
         }
-
-        healthStore.execute(query)
     }
 }
