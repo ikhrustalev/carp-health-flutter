@@ -62,6 +62,10 @@ enum AppState {
 
 class HealthAppState extends State<HealthApp> {
   List<HealthDataPoint> _healthDataList = [];
+
+  /// The identifier the health store gave the steps record written by
+  /// [addData], kept so [deleteData] can remove that exact record.
+  String? _lastWrittenStepsUUID;
   AppState _state = AppState.DATA_NOT_FETCHED;
   int _nofSteps = 0;
   List<RecordingMethod> recordingMethodsToFilter = [];
@@ -464,13 +468,19 @@ class HealthAppState extends State<HealthApp> {
       endTime: now,
       recordingMethod: RecordingMethod.manual,
     );
-    success &= await health.writeHealthData(
+    // `writeHealthDataAndReturnUUID` takes the same arguments as
+    // `writeHealthData`, but hands back the identifier the health store gave the
+    // new record instead of a plain success flag. Keeping it means the record
+    // can be re-read or deleted later without querying the store for it first —
+    // see `deleteData()` below.
+    _lastWrittenStepsUUID = await health.writeHealthDataAndReturnUUID(
       value: 90,
       type: HealthDataType.STEPS,
       startTime: earlier,
       endTime: now,
       recordingMethod: RecordingMethod.manual,
     );
+    success &= _lastWrittenStepsUUID != null;
     success &= await health.writeHealthData(
       value: 200,
       type: HealthDataType.ACTIVE_ENERGY_BURNED,
@@ -935,6 +945,23 @@ class HealthAppState extends State<HealthApp> {
     final earlier = now.subtract(const Duration(hours: 24));
 
     bool success = true;
+
+    // A single record can be deleted by UUID. The UUID of the steps record was
+    // captured when it was written, in `addData()` above — without it, deleting
+    // one specific record means fetching candidates and picking one:
+    //
+    //   List<HealthDataPoint> healthData = await health.getHealthDataFromTypes(
+    //     types: [HealthDataType.STEPS], startTime: earlier, endTime: now);
+    //   String uuid = healthData.first.uuid;
+    final stepsUUID = _lastWrittenStepsUUID;
+    if (stepsUUID != null) {
+      success &= await health.deleteByUUID(
+        type: HealthDataType.STEPS,
+        uuid: stepsUUID,
+      );
+      _lastWrittenStepsUUID = null;
+    }
+
     for (HealthDataType type in types) {
       success &= await health.delete(
         type: type,
@@ -942,26 +969,6 @@ class HealthAppState extends State<HealthApp> {
         endTime: now,
       );
     }
-
-    // To delete a record by UUID - call the `health.deleteByUUID` method:
-    /**
-      List<HealthDataPoint> healthData = await health.getHealthDataFromTypes(
-        types: [HealthDataType.STEPS],
-        startTime: startDate,
-        endTime: endDate,
-      );
-      
-      if (healthData.isNotEmpty) {
-        print("DELETING: ${healthData.first.toJson()}");
-        String uuid = healthData.first.uuid;
-        
-        success &= await health.deleteByUUID(
-          type: HealthDataType.STEPS,
-          uuid: uuid,
-        );
-        
-      }
-     */
 
     setState(() {
       _state = success ? AppState.DATA_DELETED : AppState.DATA_NOT_DELETED;

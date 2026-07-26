@@ -1,3 +1,7 @@
+## 13.4.0
+
+* Add `writeHealthDataAndReturnUUID()` — writes like `writeHealthData()` but returns the identifier the health store assigned to the record (the `HKObject` `UUID` on iOS, the record id on Android), so it can later be passed to `getHealthDataByUUID()` / `deleteByUUID()`. `writeHealthData()` is unchanged and still returns a `bool`
+
 ## 13.3.1
 
 * iOS: Fix issues with app crashing on iOS 15
